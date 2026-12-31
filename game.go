@@ -2,10 +2,12 @@ package main
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 )
+
+// maxLimbs is how many wrong guesses the player can make before losing.
+// It must match the number of body parts the TUI draws (see gallowsParts).
+const maxLimbs = 8
 
 type gameStatus int
 
@@ -25,12 +27,11 @@ func NewGame(word string) *game {
 	return &game{
 		secretWord:     word,
 		guessedLetters: make(map[rune]struct{}),
-		limbsRemaining: 8,
+		limbsRemaining: maxLimbs,
 	}
 }
 
 func (g *game) status() gameStatus {
-	// Check for win
 	allLettersGuessed := true
 	for _, v := range g.secretWord {
 		if _, ok := g.guessedLetters[v]; !ok {
@@ -42,12 +43,16 @@ func (g *game) status() gameStatus {
 		return win
 	}
 
-	// Check for Loss
 	if g.limbsRemaining <= 0 {
 		return loss
 	}
 
 	return stillPlaying
+}
+
+// misses is how many wrong guesses have been made so far.
+func (g *game) misses() int {
+	return maxLimbs - g.limbsRemaining
 }
 
 func (g *game) maskedWord() string {
@@ -62,30 +67,16 @@ func (g *game) maskedWord() string {
 	return strings.Join(wordWithUnderscores, " ")
 }
 
-func (g *game) print() {
-	// Print current state (letter spaces (some filled in for correct guesses), guesses remaining, letters guessed so far)
-	fmt.Println("\nWord:", g.maskedWord())
-
-	var b strings.Builder
-	for i, r := range slices.Sorted(maps.Keys(g.guessedLetters)) {
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		b.WriteRune(r)
+// handleGuess records a guess and costs a limb if the letter isn't in the word.
+// Guessing the same letter twice is an error and changes nothing.
+func (g *game) handleGuess(r rune) error {
+	if _, ok := g.guessedLetters[r]; ok {
+		return fmt.Errorf("you already guessed '%c'", r)
 	}
 
-	pastGuesses := b.String()
-	if pastGuesses == "" {
-		pastGuesses = "(none)"
-	}
-	fmt.Printf("\nMisses left: %d. Past guesses: %s\n", g.limbsRemaining, pastGuesses)
-}
-
-func (g *game) handleGuess(r rune) {
 	g.guessedLetters[r] = struct{}{}
-
-	// If their guess missed
 	if !strings.ContainsRune(g.secretWord, r) {
 		g.limbsRemaining--
 	}
+	return nil
 }
